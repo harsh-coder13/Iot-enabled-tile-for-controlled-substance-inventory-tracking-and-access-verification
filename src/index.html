@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Tile — IIoT Inventory Monitor</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+
+<body>
+
+  <!-- ───────────────── HEADER ───────────────── -->
+  <header id="topBar">
+    <div class="header-left">
+      <span class="logo">◈ Smart<span class="accent">Tile</span></span>
+      <span id="demoBadge" class="badge badge-demo hidden">DEMO DATA</span>
+    </div>
+    <div class="header-right">
+      <span id="espStatus" class="status-pill offline">
+        <span class="dot"></span> ESP32 <span id="espLabel">OFFLINE</span>
+      </span>
+      <span id="liveClock" class="clock">00:00:00</span>
+    </div>
+  </header>
+
+  <!-- ───────────────── LAYOUT ───────────────── -->
+  <div id="appShell">
+
+    <!-- SIDEBAR -->
+    <nav id="sidebar">
+      <ul>
+        <li class="nav-item active" data-tab="dashboard">
+          <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
+        </li>
+        <li class="nav-item" data-tab="alerts">
+          <span class="nav-icon">🔔</span><span class="nav-label">Alerts</span>
+        </li>
+        <li class="nav-item" data-tab="analytics">
+          <span class="nav-icon">📈</span><span class="nav-label">Analytics</span>
+        </li>
+        <li class="nav-item" data-tab="daily-report">
+          <span class="nav-icon">📋</span><span class="nav-label">Daily Report</span>
+        </li>
+        <li class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span><span class="nav-label">Settings</span>
+        </li>
+        <li class="nav-item" data-tab="ml">
+          <span class="nav-icon">🧠</span><span class="nav-label">ML Insights</span>
+        </li>
+        <li class="nav-item" data-tab="team">
+          <span class="nav-icon">👥</span><span class="nav-label">Team</span>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main id="content">
+
+      <!-- ===================== TAB 1: DASHBOARD ===================== -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <h2 class="tab-title">Live Status</h2>
+
+        <!-- KPI Cards -->
+        <div class="kpi-row">
+          <div class="card kpi-card">
+            <span class="kpi-label">Total Anomalies</span>
+            <span class="kpi-value" id="kpiAnomalies">—</span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Quantity</span>
+            <span class="kpi-value" id="kpiQuantity">— units</span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Tile State</span>
+            <span class="kpi-value" id="kpiTileState"><span class="state-badge state-offline">OFFLINE</span></span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Last Activity</span>
+            <span class="kpi-value kpi-value-sm" id="kpiLastActivity">—</span>
+          </div>
+        </div>
+
+        <!-- Sensor Pills -->
+        <div class="sensor-bar">
+          <span class="sensor-pill" id="pillTemp">🌡️ Temp: —°C</span>
+          <span class="sensor-pill" id="pillPressure">🔵 Pressure: — hPa</span>
+          <span class="sensor-pill" id="pillIR">🔴 IR Beam: —</span>
+          <span class="sensor-pill" id="pillRFID">🏷️ Active RFID: —</span>
+          <span class="sensor-pill" id="pillCamera">📷 Camera: —</span>
+        </div>
+
+        <!-- Live Hardware Status Banner -->
+        <div class="hw-banner" id="hwBanner">
+          <span id="hwMessage">Waiting for ESP32 connection...</span>
+          <span class="hw-session" id="hwSessionInfo"></span>
+        </div>
+
+        <!-- 2-Column Chart Row: Stock trend & Temp/Pressure side-by-side -->
+        <div class="chart-row-2col">
+          <div class="card chart-card">
+            <h3>Stock Count Trend</h3>
+            <canvas id="dashTrendChart"></canvas>
+          </div>
+          <div class="card chart-card">
+            <h3>Temperature &amp; Pressure</h3>
+            <canvas id="dashEnvChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Middle Row: Recent Activity + Camera -->
+        <div class="middle-row">
+          <div class="card">
+            <h3>Recent Activity</h3>
+            <div class="table-wrap">
+              <table class="data-table" id="recentTable">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Tag</th>
+                    <th>Event</th>
+                    <th>User</th>
+                    <th>Qty Chg</th>
+                    <th>Stock After</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card camera-card">
+            <div class="camera-head">
+              <h3>Latest Camera Capture</h3>
+              <span class="cam-badge cam-offline" id="camCardBadge">OFFLINE</span>
+            </div>
+            <div class="camera-preview" id="cameraPreview">
+              <img id="latestPhoto" src="" alt="Latest camera capture" title="Click to enlarge" />
+              <div class="camera-empty" id="cameraEmpty">No photo captured yet.<br />Click <strong>Capture Test Photo</strong> or trigger an alert.</div>
+              <p class="camera-ts" id="cameraTs">—</p>
+            </div>
+            <button class="btn btn-accent" id="btnCaptureTest">📸 Capture Test Photo</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 2: ALERTS ===================== -->
+      <section id="tab-alerts" class="tab-panel">
+        <h2 class="tab-title">Events &amp; Evidence Gallery</h2>
+
+        <!-- Filter Pills -->
+        <div class="filter-bar" id="alertFilters">
+          <button class="filter-pill active" data-filter="ALL">ALL</button>
+          <button class="filter-pill" data-filter="ANOMALY">ANOMALY</button>
+          <button class="filter-pill" data-filter="AUTHORIZED">AUTHORIZED</button>
+          <button class="filter-pill" data-filter="SUSPICIOUS">SUSPICIOUS</button>
+          <button class="filter-pill" data-filter="SENSOR_ALERT">SENSOR_ALERT</button>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table" id="alertsTable">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Tag</th>
+                  <th>Event Kind</th>
+                  <th>User UID</th>
+                  <th>IR Broken</th>
+                  <th>Qty Changed</th>
+                  <th>Stock After</th>
+                  <th>Temp (°C)</th>
+                  <th>Photo Proof</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- On-Demand Continuous Monitoring (Telemetry) Table -->
+        <div class="card">
+          <div class="card-head-row">
+            <div>
+              <h3>Continuous Monitoring Log (Telemetry)</h3>
+              <p class="card-sub">60-second heartbeat records from SQLite &mdash; loaded only when you click Show.</p>
+            </div>
+            <div class="telemetry-controls">
+              <select id="telemetryLogRange" class="select-sm hidden" aria-label="Telemetry range">
+                <option value="day">Last 24h</option>
+                <option value="week">Last 7D</option>
+                <option value="month">Last 30D</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-outline hidden" id="btnRefreshTelemetry">↻ Refresh</button>
+              <button type="button" class="btn btn-sm btn-accent" id="btnToggleTelemetry">Show</button>
+            </div>
+          </div>
+
+          <div class="table-wrap hidden" id="telemetryLogWrap">
+            <table class="data-table" id="telemetryLogTable">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Time</th>
+                  <th>Tile State</th>
+                  <th>Weight (g)</th>
+                  <th>Stock</th>
+                  <th>Temp (°C)</th>
+                  <th>Pressure (hPa)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 3: ANALYTICS ===================== -->
+      <section id="tab-analytics" class="tab-panel">
+        <h2 class="tab-title">Telemetry Graphs &amp; Reports</h2>
+
+        <!-- Period Selector -->
+        <div class="toolbar">
+          <div class="btn-group" id="periodSelector">
+            <button class="btn btn-sm active" data-period="day">Day (EOD)</button>
+            <button class="btn btn-sm" data-period="week">Week (7D)</button>
+            <button class="btn btn-sm" data-period="month">Month (30D)</button>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-sm btn-outline" id="btnExportCSV">⬇ Export CSV</button>
+            <button class="btn btn-sm btn-outline" id="btnPrintReport">🖨 Print Report</button>
+          </div>
+        </div>
+
+        <!-- Report Summary Cards -->
+        <div class="kpi-row kpi-row-6">
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Opening Stock</span>
+            <span class="kpi-value" id="rptOpen">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Auth. Withdrawals</span>
+            <span class="kpi-value" id="rptAuth">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Shrinkage</span>
+            <span class="kpi-value" id="rptShrink">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Closing Stock</span>
+            <span class="kpi-value" id="rptClose">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Total Anomalies</span>
+            <span class="kpi-value" id="rptAnomalies">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Temp Range</span>
+            <span class="kpi-value" id="rptTempRange">—</span>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="card chart-card full">
+          <h3>Stock Count</h3>
+          <canvas id="analyticsStockChart"></canvas>
+        </div>
+        <div class="card chart-card full">
+          <h3>Temperature (°C) &amp; Pressure (hPa)</h3>
+          <canvas id="analyticsTempChart"></canvas>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 4: DAILY REPORT ===================== -->
+      <section id="tab-daily-report" class="tab-panel">
+        <div class="card-head-row" style="margin-bottom:18px;">
+          <h2 class="tab-title" style="margin-bottom:0;">Daily Audit Report</h2>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <label for="dailyReportDate" style="font-size:0.8rem; color:var(--text-secondary); font-weight:600;">Date:</label>
+            <input type="date" id="dailyReportDate" class="select-sm" style="padding:7px 12px; cursor:pointer;" />
+            <button class="btn btn-sm btn-outline" id="btnPrintDailyReport">🖨 Print Daily Report</button>
+          </div>
+        </div>
+
+        <!-- 6 KPI Summary Cards for Selected Day -->
+        <div class="kpi-row kpi-row-6">
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Weight Taken Today</span>
+            <span class="kpi-value" id="dailyWeightTaken">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Restock Activity</span>
+            <span class="kpi-value" id="dailyRestock">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Total Transactions</span>
+            <span class="kpi-value" id="dailyTotalTrans">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Authorized Operations</span>
+            <span class="kpi-value" id="dailyAuthorized">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Unauthorized Withdrawals</span>
+            <span class="kpi-value" id="dailyUnauthorized">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Total Anomalies &amp; Alerts</span>
+            <span class="kpi-value" id="dailyAlerts">—</span>
+          </div>
+        </div>
+
+        <!-- Today's Transactions & Incident Log Table -->
+        <div class="card">
+          <div class="card-head-row" style="margin-bottom:14px;">
+            <h3>Transactions &amp; Incident Log (<span id="dailyReportHeadingDate">Today</span>)</h3>
+            <span class="env-live-chip" id="dailyReportEventCount">0 events</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="dailyReportTable">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Status / Tag</th>
+                  <th>Event Kind</th>
+                  <th>User UID</th>
+                  <th>IR Broken</th>
+                  <th>Qty Changed</th>
+                  <th>Stock After</th>
+                  <th>Temp (°C)</th>
+                  <th>Photo Proof</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 5: SETTINGS ===================== -->
+      <section id="tab-settings" class="tab-panel">
+        <h2 class="tab-title">Starting Phase &amp; Hardware Controls</h2>
+
+        <!-- Card 1: Connections, Diagnostics & 6-Step Progress -->
+        <div class="card setup-overview">
+          <div class="setup-top-row">
+            <div>
+              <span class="kpi-label">Hardware Phase</span>
+              <strong id="hwRawState">OFFLINE</strong>
+              <span class="setup-msg" id="hwSetupMsg">Connect ESP32 to sync setup state</span>
+            </div>
+            <form id="espTargetForm" class="esp-target-row">
+              <span class="conn-label">ESP32:</span>
+              <input type="text" id="espUrlInput" placeholder="http://192.168.43.100" aria-label="ESP32 URL" />
+              <button type="submit" class="btn btn-sm btn-outline" id="btnSetEspUrl">Connect</button>
+            </form>
+          </div>
+
+          <div class="setup-steps" id="setupSteps">
+            <span class="step-pill" data-step="sku">1. Tap SKU</span>
+            <span class="step-pill" data-step="tare">2. Tare</span>
+            <span class="step-pill" data-step="unit">3. Unit Weight</span>
+            <span class="step-pill" data-step="inv">4. Initial Stock</span>
+            <span class="step-pill" data-step="env">5. Env Limits</span>
+            <span class="step-pill" data-step="start">6. Start</span>
+          </div>
+
+          <div class="setup-meta">
+            <span>SKU: <strong id="hwSkuUid">—</strong></span>
+            <span>Tare Noise: <strong id="hwZeroNoise">—</strong></span>
+            <span>Unit: <strong id="hwUnitWeight">—</strong></span>
+            <span>Initial Stock: <strong id="hwInitStock">—</strong></span>
+            <span>Scale: <strong id="hwScaleOk">—</strong></span>
+            <span>BMP180: <strong id="hwBmpOk">—</strong></span>
+            <span>Camera: <strong id="hwCamStatus">—</strong></span>
+            <span>Telegram: <strong id="hwTgStatus">—</strong></span>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <!-- Card 2: Grouped Calibration, Lifecycle & Diagnostic Controls -->
+          <div class="card">
+            <h3>Tile Setup &amp; Calibration</h3>
+
+            <!-- Live HX711 weight readout displayed during tare and unit calibration -->
+            <div class="card kpi-card mini" style="margin-bottom:14px; text-align:center;">
+              <span class="kpi-label">Current Live Weight (g)</span>
+              <span class="kpi-value" id="settingsLiveWeight">— g</span>
+            </div>
+
+            <p class="control-group-label">Calibration Sequence (Steps 2–4 &amp; 6)</p>
+            <div class="control-grid">
+              <button class="btn btn-control" data-action="tare">⚖️ 2. Tare Scale</button>
+              <button class="btn btn-control" data-action="unit">📏 3. Set Unit Weight</button>
+              <button class="btn btn-control" data-action="inventory">📦 4. Initial Inventory</button>
+              <button class="btn btn-control" data-action="start">▶️ 6. Start Monitoring</button>
+            </div>
+
+            <p class="control-group-label">Tile Lifecycle</p>
+            <div class="control-grid">
+              <button class="btn btn-control" data-action="restock">🔄 Restock Mode</button>
+              <button class="btn btn-control btn-danger-outline" data-action="reset">🗑️ Reset Tile</button>
+            </div>
+
+            <p class="control-group-label">Hardware Diagnostics</p>
+            <div class="control-grid">
+              <button class="btn btn-control" data-action="camera-test">📸 Test Camera</button>
+              <button class="btn btn-control" data-action="telegram-test">✈️ Test Telegram</button>
+            </div>
+          </div>
+
+          <!-- Card 3: Environment Limits -->
+          <div class="card">
+            <div class="env-head">
+              <h3>Environment Limits</h3>
+              <span class="env-live-chip" id="envLiveReading">Live: — °C · — hPa</span>
+            </div>
+            <form id="envForm" class="env-form">
+              <div class="form-row">
+                <label class="check-label"><input type="checkbox" id="envTempEn" checked /> Enable Temp Alerts</label>
+                <label class="check-label"><input type="checkbox" id="envPressEn" /> Enable Pressure Alerts</label>
+              </div>
+              <div class="form-row">
+                <label>Min Temp (°C)<input type="number" id="envMinTemp" step="0.5" value="15"
+                    placeholder="15" /></label>
+                <label>Max Temp (°C)<input type="number" id="envMaxTemp" step="0.5" value="40"
+                    placeholder="40" /></label>
+              </div>
+              <div class="form-row">
+                <label>Min Pressure (hPa)<input type="number" id="envMinPress" step="1" value="980"
+                    placeholder="980" /></label>
+                <label>Max Pressure (hPa)<input type="number" id="envMaxPress" step="1" value="1050"
+                    placeholder="1050" /></label>
+              </div>
+              <button type="submit" class="btn btn-accent">💾 5. Save Limits</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 6: ML INSIGHTS ===================== -->
+      <section id="tab-ml" class="tab-panel">
+        <h2 class="tab-title">ML Insights — Isolation Forest</h2>
+
+        <div class="card ml-header-card">
+          <p>Isolation Forest runs <strong>on-demand</strong> against the <code>events</code> table, scoring each record
+            for behavioral anomalies. It does not alter database storage — results are returned in real time.</p>
+          <button class="btn btn-accent btn-lg" id="btnRunML">🧠 Run Isolation Forest</button>
+        </div>
+
+        <!-- ML Summary KPIs -->
+        <div class="kpi-row" id="mlKpiRow" style="display:none;">
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Total Analyzed</span>
+            <span class="kpi-value" id="mlTotal">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Behavioral Outliers Found</span>
+            <span class="kpi-value" id="mlOutliers">—</span>
+          </div>
+          <div class="card kpi-card mini">
+            <span class="kpi-label">Highest Risk Score</span>
+            <span class="kpi-value" id="mlHighScore">—</span>
+          </div>
+        </div>
+
+        <!-- ML Results Table -->
+        <div class="card" id="mlResultsCard" style="display:none;">
+          <div class="table-wrap">
+            <table class="data-table" id="mlTable">
+              <thead>
+                <tr>
+                  <th>Event ID</th>
+                  <th>Timestamp</th>
+                  <th>User UID</th>
+                  <th>Event Kind</th>
+                  <th>ML Score</th>
+                  <th>Risk Level</th>
+                  <th>ML Reason</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 7: TEAM ===================== -->
+      <section id="tab-team" class="tab-panel">
+        <h2 class="tab-title">Project Team</h2>
+
+        <div class="team-grid">
+          <div class="card team-card">
+            <div class="team-avatar">MA</div>
+            <h3>Mundhe Aditya</h3>
+            <p class="team-role">Load Cell &amp; System Architecture</p>
+            <p class="team-desc">HX711 load cell calibration, ESP32 firmware, and hardware integration.</p>
+          </div>
+          <div class="card team-card">
+            <div class="team-avatar">LH</div>
+            <h3>Laghave Harsh</h3>
+            <p class="team-role">Backend &amp; Database Architecture</p>
+            <p class="team-desc">Node.js Express API, SQLite event/telemetry ingestion, ESP32 poller, and camera sync.</p>
+          </div>
+          <div class="card team-card">
+            <div class="team-avatar">HZ</div>
+            <h3>Harshwardhan Zalte</h3>
+            <p class="team-role">Frontend &amp; Dashboard UI</p>
+            <p class="team-desc">Real-time IIoT web interface, Chart.js trend visualizations, and interactive controls.</p>
+          </div>
+          <div class="card team-card">
+            <div class="team-avatar">MS</div>
+            <h3>Muntode Simran</h3>
+            <p class="team-role">ML Model &amp; Report Generation</p>
+            <p class="team-desc">Isolation Forest anomaly detection, behavioral feature engineering, and daily audit reporting.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ───────────────── LIGHTBOX MODAL ───────────────── -->
+  <div id="lightbox" class="lightbox hidden" onclick="closeLightbox(event)">
+    <div class="lightbox-inner" onclick="event.stopPropagation()">
+      <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
+      <img id="lightboxImg" src="" alt="Evidence Photo" />
+      <div id="lightboxDetails" class="lightbox-details"></div>
+    </div>
+  </div>
+
+  <!-- ───────────────── TOAST CONTAINER ───────────────── -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>

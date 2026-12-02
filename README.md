@@ -87,7 +87,9 @@ The **Smart Tile** replaces passive shelving with an active sensor-fusion surfac
 ```text
 ├── src/
 │   ├── firmware/               # ESP32 FreeRTOS sensor-fusion FSM, RFID, HX711 & camera modules
-│   ├── public/                 # Live web dashboard UI (index.html, style.css, app.js)
+│   ├── index.html              # Live web dashboard UI
+│   ├── styles.css
+│   └── app.js
 │   ├── ml/                     # Isolation Forest training, risk scoring & model evaluation scripts
 │   ├── server.js               # Node.js HTTP/REST gateway, session logic & Telegram dispatcher
 │   ├── db.js                   # SQLite schema initialization and WAL-mode query helpers
